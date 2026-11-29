@@ -902,14 +902,30 @@ data = export_graph(db, namespace_filter="nike")  # Python dict
 
 ## 6. Rust CLI (`feather-db-cli`)
 
-**Crate on Crates.io:** `feather-db-cli` v0.21.0
+**Crate on Crates.io:** `feather-db-cli` v0.22.0 (MSRV 1.70)
 
 ```bash
-feather add    --db my.feather --id 1 --vec "0.1,0.2,0.3" --modality text
-feather search --db my.feather --vec "0.1,0.2,0.3" --k 5
-feather link   --db my.feather --from 1 --to 2
-feather save   --db my.feather
+feather                                              # splash + command list
+feather new    my.feather --dim 128
+feather add    my.feather 1 -n vec.npy --modality text --content "..."
+feather search my.feather -n query.npy --k 5         # Score is L2: smaller is closer
+feather link   my.feather 1 2
+feather erase  my.feather --entity user_842 --dry-run
+feather up     --theme tide                          # the splash (feather_db/splash.py's port)
 ```
+
+`<DB>` and `<ID>` are **positional**, vectors come from `.npy` files (`-n`), and
+there is **no `save` subcommand** — `add` and `link` save before they exit. The
+README documented `--db`/`--vec`/`feather save` from v0.5 to 0.21: none of those
+ever existed, so every published example was wrong. If you add a command, update
+`feather-cli/README.md` (the crates.io page) and the README's Rust CLI block in
+the same commit.
+
+**`src/splash.rs`** is a port of `feather_db/splash.py` and shares its Lehmer
+particle seed, so the two draw the same scene. It is pure `std` on purpose — no
+colour or terminal crate — and `cargo test` checks grid bounds at ten times in
+four themes. A change to one splash is a change to both. Unlike `heat.h`/`pocket.py`
+they are NOT required to agree bit-for-bit: nothing compares their output.
 
 The Rust CLI calls the `extern "C"` C ABI from `src/feather_core.cpp` via the FFI bridge in `build.rs`. **No exception may cross that ABI** (unwinding through an `extern "C"` frame aborts): a new entry point wraps its body in `guarded(...)` and returns `0`/`-1` (`nullptr`, `SIZE_MAX`), with the message in `feather_last_error()`; the Rust wrapper turns that into `Result<_, String>`. The CLI does **not** yet expose v0.4.0/v0.5.0 graph features (namespace, attributes, context_chain) — those are Python-only for now.
 

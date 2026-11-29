@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "feather-db"
-version = "0.21.0"
+version = "0.22.0"
 description = "Embedded vector database + living context engine — multimodal pockets, context graph, adaptive decay, MCP server"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -87,6 +87,7 @@ all = [
 [project.scripts]
 feather-serve = "feather_db.integrations.mcp_agent:main"
 feather-agent = "feather_db.integrations.mcp_agent:main"
+feather-up = "feather_db.splash:main"
 
 [project.urls]
 Homepage = "https://www.getfeather.store/"

@@ -60,7 +60,7 @@ __all__ = [
 ]
 from .pocket import IndexEntry, Pocket, PocketItem, pocket  # noqa: E402
 
-__version__ = "0.21.0"
+__version__ = "0.22.0"
 
 
 # ── Context packets (Phase 9) ────────────────────────────────────────────

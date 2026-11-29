@@ -1,3 +1,11 @@
+//! `feather-db-cli` — the Feather CLI.
+//!
+//! [`DB`] is a thin safe wrapper over the engine's C ABI (vendored under
+//! `cpp/`, built by `build.rs`); [`splash`] is the `feather up` title screen
+//! and needs no database at all.
+
+pub mod splash;
+
 use std::ffi::{c_void, c_char, CStr};
 use std::path::Path;
 
