@@ -34,12 +34,19 @@
       },
     };
   </script>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Vendored, not CDN: this console must render with no internet (a beach, an
+       air-gapped host, a customer VPN). Served from /admin/static/vendor by the
+       StaticFiles mount in app/main.py. Refresh with scripts/vendor-admin.sh. -->
+  <script src="/admin/static/vendor/tailwindcss.js"></script>
   <!-- Focus plugin (must load before Alpine core) — powers x-trap focus-trapping in modals -->
-  <script defer src="https://unpkg.com/@alpinejs/focus@3.x.x/dist/cdn.min.js"></script>
-  <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
-  <script src="https://d3js.org/d3.v7.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@1,700;1,900&display=swap" rel="stylesheet">
+  <script defer src="/admin/static/vendor/alpinejs-focus.js"></script>
+  <script defer src="/admin/static/vendor/alpinejs.js"></script>
+  <script src="/admin/static/vendor/d3.v7.min.js"></script>
+  <!-- Non-blocking: offline this link simply never arrives, and every
+       font-family below already falls back to a system face. Blocking on it
+       would stall first paint until DNS gives up. -->
+  <link rel="stylesheet" media="print" onload="this.media='all'"
+        href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@1,700;1,900&display=swap">
   <style>
     :root {
       color-scheme: light;

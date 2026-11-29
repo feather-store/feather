@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The one command to film.
 #
-#   ./scripts/demo.sh                 splash (3s) → the engine → the dashboard
-#   ./scripts/demo.sh --no-dashboard  stop after the engine
-#   ./scripts/demo.sh --theme noel    christmas palms instead of the sunset
-#   ./scripts/demo.sh --pace 1.6      slower, for a steadier take
+#   ./scripts/launch-demo.sh                 splash (3s) → engine → dashboard
+#   ./scripts/launch-demo.sh --no-dashboard  stop after the engine
+#   ./scripts/launch-demo.sh --theme noel    christmas palms, not the sunset
+#   ./scripts/launch-demo.sh --pace 1.6      slower, for a steadier take
 #
 # Shoot at about 92x24. Bigger and the wordmark wraps; smaller and the
 # scenery crowds the type. `export COLORTERM=truecolor` first if your
@@ -42,7 +42,7 @@ done
 if [ -z "$PY" ]; then
   echo "No Python here can import feather_db." >&2
   echo "  build it:  python3 setup.py build_ext --inplace" >&2
-  echo "  or point at one:  FEATHER_PY=/path/to/python ./scripts/demo.sh" >&2
+  echo "  or point at one:  FEATHER_PY=/path/to/python ./scripts/launch-demo.sh" >&2
   exit 1
 fi
 
@@ -55,7 +55,7 @@ raise SystemExit(splash.main(['--theme', '$THEME', '--seconds', '$SECONDS_SPLASH
 "
 
 # ── 2. the engine, on dummy data ────────────────────────────────────────────
-"$PY" "$ROOT/scripts/demo.py" --pace "$PACE"
+"$PY" "$ROOT/scripts/launch_demo.py" --pace "$PACE"
 
 [ "$DASHBOARD" = "1" ] || exit 0
 

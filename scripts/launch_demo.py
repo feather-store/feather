@@ -8,8 +8,8 @@ model: no network, no API key, no surprise on stage, and neighbours that still
 make sense because the lexical signal is genuine. Set FEATHER_EMBED_PROVIDER if
 you want the real thing.
 
-    python3.11 scripts/demo.py --pace 1.0
-    python3.11 scripts/demo.py --pace 0        # no pauses, for a smoke test
+    python3.11 scripts/launch_demo.py --pace 1.0
+    python3.11 scripts/launch_demo.py --pace 0   # no pauses, for a smoke test
 """
 from __future__ import annotations
 
