@@ -7,7 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [0.22.0] - 2026-11-29
+
+### `feather-up` — the splash the CLI opens with
+
+- **`pip install feather-db && feather-up`** animates the wordmark and a
+  beach scene in the terminal, then leaves the final frame. Pure stdlib:
+  24-bit colour where `COLORTERM` advertises it, a 256-colour cube otherwise,
+  and plain text when stdout is not a tty, so `feather-up | less` stays
+  readable. Themes: `tide` (default), `sundown`, `noel`, `horizon`.
+- The motion is built so a long take has no visible seam: the intro wipes the
+  wordmark in over ~1.1 s behind a travelling specular highlight and lands a
+  boot line every 0.45 s, then the ambient loop mixes incommensurable
+  frequencies — four parallax bands of swell, a foam line that runs up the
+  sand and drags back on a 0.42 Hz cycle, a shimmering sun reflection, and
+  palms on a double sine.
+- The script is **`feather-up`, not `feather`**: the Rust CLI already installs
+  a `feather` binary, and a second console script of that name would let
+  `pip install feather-db` and `cargo install feather-db-cli` overwrite each
+  other depending on install order.
+- `feather_db.splash.frame(theme, t, cols, rows, color=False)` renders one
+  frame as a string, for screenshots and for `tests/test_splash.py`.
 
 ### Scored search for vectors of any length; honest percentiles
 
