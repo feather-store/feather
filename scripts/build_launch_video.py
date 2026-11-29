@@ -31,8 +31,15 @@ import make_launch_music as MUSIC          # noqa: E402
 from feather_db import splash              # noqa: E402
 
 MONO = "/System/Library/Fonts/Menlo.ttc"
-W, H, FPS = 1080, 1920, 30
+FPS = 30
 BG = "0x0b0d12"
+
+# Layout is per-orientation. Portrait is the social cut; landscape is for X,
+# LinkedIn and YouTube, where the terminal can be bigger but the portrait
+# phone footage has to be pillarboxed against a blurred copy of itself.
+W = H = 0
+TERM_W = TERM_H = TERM_X = TERM_Y = 0
+LANDSCAPE = False
 
 SUN = (255, 196, 97)
 TEXT = (236, 238, 245)
@@ -42,8 +49,25 @@ OK = (122, 226, 178)
 # Screen-recording crop: content lives in x 30..2180 of 2996. Everything right
 # of that is empty terminal and a scrollbar.
 CROP = "crop=2150:1882:30:0"
-TERM_W, TERM_H = 1080, 946
-TERM_Y = (H - TERM_H) // 2
+CROP_W, CROP_H = 2150, 1882
+
+
+def set_layout(landscape: bool) -> None:
+    global W, H, TERM_W, TERM_H, TERM_X, TERM_Y, LANDSCAPE
+    LANDSCAPE = landscape
+    if landscape:
+        W, H = 1920, 1080
+        # Terminal as tall as the frame allows; the branding lives in the side
+        # margins, because stacking a header and footer would force the
+        # terminal down to a size the text stops being readable at.
+        TERM_H = 1030
+        TERM_W = int(round(CROP_W * TERM_H / CROP_H))     # 1177
+    else:
+        W, H = 1080, 1920
+        TERM_W = 1080
+        TERM_H = int(round(CROP_H * TERM_W / CROP_W))     # 946
+    TERM_X = (W - TERM_W) // 2
+    TERM_Y = (H - TERM_H) // 2
 
 # intro lands the wordmark, the beach shows where it was built, then the screen
 # recording runs to the end and finishes the film. The phone footage is used as
@@ -56,8 +80,18 @@ SEGMENTS = dict(
     beach_a=(6.0, 7.5),      # (start, duration) — title over the first ~5s
     title=(0.4, 4.6),        # (fade-in start, fully gone by)
     screen=(3.8, 1.15),      # (start, speed-up)
+    screen_end=36.63,
     outro_s=3.5,
 )
+
+# A browser window with personal tabs and a signed-in profile is on screen in
+# the recording from about 31s to 34s. Cut in SOURCE seconds, deliberately
+# wider than the sighting on both sides — losing half a second of demo output
+# costs nothing, and a private frame surviving at a seam costs a great deal.
+# Frames at 29.8 / 30.2 / 34.6 / 34.9 / 35.1 were each checked clean.
+SCREEN_CUT = (30.2, 34.9)
+
+TAGLINE = "the chillest way to handle memory for your agents"
 
 
 def run(cmd: list[str]) -> None:
@@ -85,7 +119,7 @@ def title_frames(out_dir: Path, dur: float, fade_in: float, gone_by: float) -> i
     """
     out_dir.mkdir(parents=True, exist_ok=True)
     cols, rows = splash.COLS, 30
-    cell_w = (W * 0.94) / cols
+    cell_w = (W * (0.72 if LANDSCAPE else 0.94)) / cols
     _, line_box = RSV.fit_font(cell_w)
     cell_h = float(line_box)
     wm_x = (cols - len(splash.WORDMARK[0])) // 2
@@ -112,7 +146,10 @@ def title_frames(out_dir: Path, dur: float, fade_in: float, gone_by: float) -> i
             for y in range(H):
                 # Dark enough for gold-on-overcast to read, light enough that
                 # the place is still the shot. 0.62 muted the beach to grey.
-                k = 0.50 if y < H * 0.62 else max(0.0, 0.50 * (1 - (y - H * 0.62) / (H * 0.38)))
+                if LANDSCAPE:
+                    k = 0.58
+                else:
+                    k = 0.50 if y < H * 0.62 else max(0.0, 0.50 * (1 - (y - H * 0.62) / (H * 0.38)))
                 sd.line([(0, y), (W, y)], fill=(8, 10, 15, int(255 * k * a)))
             img.alpha_composite(scrim)
 
@@ -122,34 +159,73 @@ def title_frames(out_dir: Path, dur: float, fade_in: float, gone_by: float) -> i
             splash.snow(T, t, 70, keep=(3, 11), margin=13)
             grid = RSV.render_term(T, cell_w, cell_h, alpha=a)
             gx = (W - grid.width) // 2
-            gy = int(H * 0.26)
+            gy = int(H * (0.06 if LANDSCAPE else 0.26))
             img.alpha_composite(grid, (gx, gy))
 
             d = ImageDraw.Draw(img)
-            base = gy + grid.height - int(cell_h * 10)
+            base = gy + grid.height - int(cell_h * 10.6)
             if t > fade_in + 0.8:
                 ta = min(1.0, (t - fade_in - 0.8) / 0.6) * a
-                f1, f2 = font(40), font(30)
+                f1, f2, f3 = font(38), font(24), font(28)
                 s1 = "INTRODUCING  THE  FEATHER  CLI"
-                s2 = "v0.22   ·   out now"
+                s3 = "v0.22   ·   out now"
                 d.text(((W - d.textlength(s1, font=f1)) / 2, base),
                        s1, font=f1, fill=TEXT + (int(255 * ta),))
-                d.text(((W - d.textlength(s2, font=f2)) / 2, base + 64),
-                       s2, font=f2, fill=SUN + (int(255 * ta),))
+                d.text(((W - d.textlength(TAGLINE, font=f2)) / 2, base + 56),
+                       TAGLINE, font=f2, fill=DIM + (int(255 * ta),))
+                d.text(((W - d.textlength(s3, font=f3)) / 2, base + 104),
+                       s3, font=f3, fill=SUN + (int(255 * ta),))
         img.save(out_dir / f"t{i:05d}.png")
     return n
 
 
+def beach_fill(src: str) -> str:
+    """Fit the portrait phone plate to the frame, labelled [b].
+
+    Portrait into landscape cannot crop — cropping a 9:16 plate to 16:9 throws
+    away the palms and the sky, which is the entire reason the shot exists. So
+    it is pillarboxed against a blurred, zoomed copy of itself.
+    """
+    if not LANDSCAPE:
+        return (f"[{src}]scale={W}:{H}:force_original_aspect_ratio=increase,"
+                f"crop={W}:{H},fps={FPS}[b];")
+    return (f"[{src}]split=2[bg0][fg0];"
+            f"[bg0]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+            f"gblur=sigma=42,eq=brightness=-0.12:saturation=0.75[bgb];"
+            f"[fg0]scale=-2:{H}[fgs];"
+            f"[bgb][fgs]overlay=(W-w)/2:0,fps={FPS}[b];")
+
+
+def _col(d, cx, y, lines):
+    """A centred stack of (text, px, colour) at column centre cx."""
+    for txt, px, col in lines:
+        if txt:
+            f = font(px)
+            d.text((cx - d.textlength(txt, font=f) / 2, y), txt, font=f, fill=col)
+        y += int(px * 1.75)
+
+
 def chrome_overlay(path: Path) -> None:
-    """Header + footer drawn in the same face as the splash, over the terminal."""
+    """The branding around the terminal, in the same face as the splash."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    centred(d, TERM_Y - 190, "F E A T H E R", font(46), SUN)
-    centred(d, TERM_Y - 120, "v0.22   ·   CLI LAUNCH", font(26), TEXT)
-    d.line([(W * 0.22, TERM_Y - 62), (W * 0.78, TERM_Y - 62)], fill=(58, 66, 80, 255), width=2)
-    centred(d, TERM_Y + TERM_H + 70, "pip install feather-db", font(30), OK)
-    centred(d, TERM_Y + TERM_H + 122, "cargo install feather-db-cli", font(30), OK)
-    centred(d, TERM_Y + TERM_H + 196, "embedded · single file · no server", font(22), DIM)
+    if LANDSCAPE:
+        lc, rc = TERM_X // 2, TERM_X + TERM_W + (W - TERM_X - TERM_W) // 2
+        _col(d, lc, 300, [("F E A T H E R", 30, SUN), ("v0.22", 24, TEXT),
+                          ("CLI LAUNCH", 20, DIM), ("", 10, DIM),
+                          ("the chillest way", 17, DIM), ("to handle memory", 17, DIM),
+                          ("for your agents", 17, DIM)])
+        _col(d, rc, 360, [("pip install", 20, DIM), ("feather-db", 24, OK), ("", 14, DIM),
+                          ("cargo install", 20, DIM), ("feather-db-cli", 24, OK),
+                          ("", 20, DIM), ("one file", 17, DIM), ("no server", 17, DIM)])
+    else:
+        centred(d, TERM_Y - 190, "F E A T H E R", font(46), SUN)
+        centred(d, TERM_Y - 120, "v0.22   ·   CLI LAUNCH", font(26), TEXT)
+        d.line([(W * 0.22, TERM_Y - 62), (W * 0.78, TERM_Y - 62)],
+               fill=(58, 66, 80, 255), width=2)
+        centred(d, TERM_Y + TERM_H + 70, "pip install feather-db", font(30), OK)
+        centred(d, TERM_Y + TERM_H + 122, "cargo install feather-db-cli", font(30), OK)
+        centred(d, TERM_Y + TERM_H + 196, TAGLINE, font(22), DIM)
     img.save(path)
 
 
@@ -161,17 +237,24 @@ def outro_overlay(path: Path) -> None:
     # through it: the card sits over the laptop's bright silver bezel and the
     # keyboard, and a half-transparent scrim left "v0.22 — out now" invisible —
     # the one line a version launch cannot afford to lose.
-    top, ramp = H - 780, 260
-    for i in range(780):
-        a = int(248 * min(1.0, (i / ramp) ** 1.1))
-        d.line([(0, top + i), (W, top + i)], fill=(11, 13, 18, a))
-    base = H - 470
+    if LANDSCAPE:
+        # Landscape has no room for a bottom-third card, so the whole frame
+        # dims and the block sits centred.
+        d.rectangle([0, 0, W, H], fill=(8, 10, 15, 214))
+        base = 300
+    else:
+        top, ramp = H - 780, 260
+        for i in range(780):
+            a = int(248 * min(1.0, (i / ramp) ** 1.1))
+            d.line([(0, top + i), (W, top + i)], fill=(11, 13, 18, a))
+        base = H - 470
     centred(d, base, "F E A T H E R", font(58), SUN)
-    centred(d, base + 92, "the living context engine", font(27), TEXT)
-    centred(d, base + 146, "v0.22  —  out now", font(34), SUN)
-    centred(d, base + 240, "pip install feather-db", font(31), OK)
-    centred(d, base + 292, "cargo install feather-db-cli", font(31), OK)
-    centred(d, base + 372, "github.com/feather-store/feather", font(23), (168, 178, 196))
+    centred(d, base + 94, TAGLINE, font(25), TEXT)
+    centred(d, base + 140, "one file.  the whole context.  no server.", font(22), DIM)
+    centred(d, base + 196, "v0.22  —  out now", font(32), SUN)
+    centred(d, base + 272, "pip install feather-db", font(29), OK)
+    centred(d, base + 320, "cargo install feather-db-cli", font(29), OK)
+    centred(d, base + 392, "github.com/feather-store/feather", font(22), (168, 178, 196))
     img.save(path)
 
 
@@ -187,8 +270,11 @@ def main() -> int:
                     help="gain on the clip's own beach ambient under the music; "
                          "its raw level is about -40 dBFS. 0 to drop it")
     ap.add_argument("--intro", default=None, help="pre-rendered intro.mp4")
+    ap.add_argument("--orientation", choices=("portrait", "landscape"),
+                    default="portrait")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    set_layout(a.orientation == "landscape")
 
     screen = a.screen
     if not screen:
@@ -226,20 +312,27 @@ def main() -> int:
     run(["ffmpeg", "-v", "error", "-y", "-ss", str(bs), "-t", str(bd), "-i", a.beach,
          "-framerate", str(FPS), "-i", str(tdir / "t%05d.png"),
          "-filter_complex",
-         f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}[b];"
+         beach_fill("0:v") +
          f"[b][1:v]overlay=0:0:shortest=1,"
          f"fade=t=in:st=0:d=0.5,fade=t=out:st={bd-0.4}:d=0.4[v]",
          "-map", "[v]", "-t", str(bd), *V, str(work / "s2.mp4")])
 
     # ── screen: the demo, cropped to its content ────────────────────────────
     ss, speed = SEGMENTS["screen"]
-    sdur = 36.63 - ss
-    out_dur = round(sdur / speed, 2)
-    run(["ffmpeg", "-v", "error", "-y", "-ss", str(ss), "-i", screen, "-i", str(chrome),
+    send = SEGMENTS["screen_end"]
+    c0, c1 = SCREEN_CUT
+    kept = (c0 - ss) + (send - c1)
+    out_dur = round(kept / speed, 2)
+    # No -ss on the input: the trims below use absolute source timestamps, so
+    # the cut window cannot drift if the start of the segment is retimed.
+    run(["ffmpeg", "-v", "error", "-y", "-i", screen, "-i", str(chrome),
          "-filter_complex",
          f"color=c={BG}:s={W}x{H}:r={FPS}:d={out_dur}[bg];"
-         f"[0:v]{CROP},scale={TERM_W}:{TERM_H},setpts=(PTS-STARTPTS)/{speed},fps={FPS}[t];"
-         f"[bg][t]overlay=0:{TERM_Y}:shortest=1[a];"
+         f"[0:v]{CROP},scale={TERM_W}:{TERM_H},fps={FPS},split=2[c1][c2];"
+         f"[c1]trim={ss}:{c0},setpts=PTS-STARTPTS[p1];"
+         f"[c2]trim={c1}:{send},setpts=PTS-STARTPTS[p2];"
+         f"[p1][p2]concat=n=2:v=1:a=0,setpts=PTS/{speed}[t];"
+         f"[bg][t]overlay={TERM_X}:{TERM_Y}:shortest=1[a];"
          f"[a][1:v]overlay=0:0,"
          f"fade=t=in:st=0:d=0.4,fade=t=out:st={out_dur-0.5}:d=0.5[v]",
          "-map", "[v]", "-t", str(out_dur), *V, str(work / "s3.mp4")])
@@ -248,7 +341,7 @@ def main() -> int:
     od = SEGMENTS["outro_s"]
     run(["ffmpeg", "-v", "error", "-y", "-ss", "33.0", "-t", str(od), "-i", a.beach,
          "-i", str(outro), "-filter_complex",
-         f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}[b];"
+         beach_fill("0:v") +
          f"[b][1:v]overlay=0:0,fade=t=in:st=0:d=0.4,fade=t=out:st={od-0.8}:d=0.8[v]",
          "-map", "[v]", *V, str(work / "s4.mp4")])
 
