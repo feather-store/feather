@@ -25,6 +25,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import render_splash_video as RSV          # noqa: E402
+from feather_db import splash              # noqa: E402
+
 MONO = "/System/Library/Fonts/Menlo.ttc"
 W, H, FPS = 1080, 1920, 30
 BG = "0x0b0d12"
@@ -44,11 +48,14 @@ TERM_Y = (H - TERM_H) // 2
 # recording runs to the end and finishes the film. The phone footage is used as
 # shot — it is already 1080x1920 after its rotation metadata, so the "crop" is
 # a no-op and nothing is reframed.
+# The title rides ON the live footage rather than on a black card: the shot
+# opens on the real place, the wordmark and snow fade in over it, then clear so
+# the last couple of seconds are just the beach before the screen recording.
 SEGMENTS = dict(
-    intro_s=3.2,
-    beach_a=(6.0, 4.0),      # (start, duration)
+    beach_a=(6.0, 7.5),      # (start, duration) — title over the first ~5s
+    title=(0.4, 4.6),        # (fade-in start, fully gone by)
     screen=(3.8, 1.15),      # (start, speed-up)
-    outro_s=3.5,             # end card over the last beach frame
+    outro_s=3.5,
 )
 
 
@@ -65,6 +72,71 @@ def font(px: int):
 
 def centred(d, y, s, f, fill):
     d.text(((W - d.textlength(s, font=f)) / 2, y), s, font=f, fill=fill)
+
+
+def title_frames(out_dir: Path, dur: float, fade_in: float, gone_by: float) -> int:
+    """The opening title, as an RGBA sequence to lay over the live footage.
+
+    Only the wordmark and the snow are drawn — none of the splash's own palms,
+    pine or surf, which would fight the real ones in the shot. The scrim is
+    part of the overlay because the sky in the plate is bright overcast and
+    gold-on-white is unreadable.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cols, rows = splash.COLS, 30
+    cell_w = (W * 0.94) / cols
+    _, line_box = RSV.fit_font(cell_w)
+    cell_h = float(line_box)
+    wm_x = (cols - len(splash.WORDMARK[0])) // 2
+    n = int(dur * FPS)
+
+    for i in range(n):
+        t = i / FPS
+        if t < fade_in:
+            a = 0.0
+        elif t < fade_in + 0.7:
+            a = (t - fade_in) / 0.7
+        elif t < gone_by - 0.9:
+            a = 1.0
+        elif t < gone_by:
+            a = max(0.0, (gone_by - t) / 0.9)
+        else:
+            a = 0.0
+
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        if a > 0.004:
+            # Scrim first, so the type below sits on something dark.
+            scrim = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            sd = ImageDraw.Draw(scrim)
+            for y in range(H):
+                # Dark enough for gold-on-overcast to read, light enough that
+                # the place is still the shot. 0.62 muted the beach to grey.
+                k = 0.50 if y < H * 0.62 else max(0.0, 0.50 * (1 - (y - H * 0.62) / (H * 0.38)))
+                sd.line([(0, y), (W, y)], fill=(8, 10, 15, int(255 * k * a)))
+            img.alpha_composite(scrim)
+
+            T = splash.Term(cols, rows, color=True)
+            reveal = min(1.0, max(0.0, (t - fade_in) / 1.0) ** 0.75)
+            splash.wordmark(T, wm_x, 4, splash.SUNSET, t, reveal)
+            splash.snow(T, t, 70, keep=(3, 11), margin=13)
+            grid = RSV.render_term(T, cell_w, cell_h, alpha=a)
+            gx = (W - grid.width) // 2
+            gy = int(H * 0.26)
+            img.alpha_composite(grid, (gx, gy))
+
+            d = ImageDraw.Draw(img)
+            base = gy + grid.height - int(cell_h * 10)
+            if t > fade_in + 0.8:
+                ta = min(1.0, (t - fade_in - 0.8) / 0.6) * a
+                f1, f2 = font(40), font(30)
+                s1 = "INTRODUCING  THE  FEATHER  CLI"
+                s2 = "v0.22   ·   out now"
+                d.text(((W - d.textlength(s1, font=f1)) / 2, base),
+                       s1, font=f1, fill=TEXT + (int(255 * ta),))
+                d.text(((W - d.textlength(s2, font=f2)) / 2, base + 64),
+                       s2, font=f2, fill=SUN + (int(255 * ta),))
+        img.save(out_dir / f"t{i:05d}.png")
+    return n
 
 
 def chrome_overlay(path: Path) -> None:
@@ -135,12 +207,22 @@ def main() -> int:
     V = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
          "-preset", "medium", "-r", str(FPS), "-an"]
 
-    # ── beach A: establishing ───────────────────────────────────────────────
+    # ── beach + title: the opening ──────────────────────────────────────────
     bs, bd = SEGMENTS["beach_a"]
+    fi, gone = SEGMENTS["title"]
+    tdir = work / "title"
+    if tdir.exists():
+        import shutil as _sh
+        _sh.rmtree(tdir)
+    print("  rendering the title over the plate …")
+    title_frames(tdir, bd, fi, gone)
     run(["ffmpeg", "-v", "error", "-y", "-ss", str(bs), "-t", str(bd), "-i", a.beach,
-         "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,"
-                f"crop={W}:{H},fade=t=in:st=0:d=0.4,fade=t=out:st={bd-0.4}:d=0.4",
-         *V, str(work / "s2.mp4")])
+         "-framerate", str(FPS), "-i", str(tdir / "t%05d.png"),
+         "-filter_complex",
+         f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={FPS}[b];"
+         f"[b][1:v]overlay=0:0:shortest=1,"
+         f"fade=t=in:st=0:d=0.5,fade=t=out:st={bd-0.4}:d=0.4[v]",
+         "-map", "[v]", "-t", str(bd), *V, str(work / "s2.mp4")])
 
     # ── screen: the demo, cropped to its content ────────────────────────────
     ss, speed = SEGMENTS["screen"]
@@ -163,19 +245,10 @@ def main() -> int:
          f"[b][1:v]overlay=0:0,fade=t=in:st=0:d=0.4,fade=t=out:st={od-0.8}:d=0.8[v]",
          "-map", "[v]", *V, str(work / "s4.mp4")])
 
-    # ── intro ───────────────────────────────────────────────────────────────
-    intro_src = Path(a.intro) if a.intro else work / "intro.mp4"
-    if not intro_src.exists():
-        raise SystemExit(f"no intro at {intro_src} — render it with "
-                         f"scripts/render_splash_video.py and pass --intro")
-    run(["ffmpeg", "-v", "error", "-y", "-i", str(intro_src),
-         "-vf", f"fps={FPS},fade=t=out:st={SEGMENTS['intro_s']-0.5}:d=0.5", *V,
-         str(work / "s1.mp4")])
-
     # ── concat, then lay the beach ambient under the whole thing ────────────
     lst = work / "concat.txt"
     lst.write_text("".join(f"file '{work / f}'\n" for f in
-                           ("s1.mp4", "s2.mp4", "s3.mp4", "s4.mp4")))
+                           ("s2.mp4", "s3.mp4", "s4.mp4")))
     run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
          "-c", "copy", str(work / "silent.mp4")])
 
@@ -194,7 +267,7 @@ def main() -> int:
          "-c:a", "aac", "-b:a", "192k", "-shortest", str(out)])
 
     print(f"\n  {out}   {total:.1f}s   {W}x{H} @ {FPS}fps")
-    for f in ("s1.mp4", "s2.mp4", "s3.mp4", "s4.mp4"):
+    for f in ("s2.mp4", "s3.mp4", "s4.mp4"):
         d = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
                             "-of", "csv=p=0", str(work / f)], capture_output=True,
                            text=True).stdout.strip()

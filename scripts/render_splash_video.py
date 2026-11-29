@@ -62,6 +62,33 @@ def fit_font(cell_w: float):
     return f, asc + desc
 
 
+def render_term(T, cell_w: float, cell_h: float, alpha: float = 1.0):
+    """Draw any Term grid to RGBA. Split out so callers can compose their own
+    scene — the launch title overlays just the wordmark and the snow onto live
+    footage, with none of the drawn scenery."""
+    cols, rows = T.cols, T.rows
+    font, _ = fit_font(cell_w)
+    img = Image.new("RGBA", (int(round(cols * cell_w)), int(round(rows * cell_h))), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for y in range(rows):
+        row_c, row_o = T.ch[y], T.co[y]
+        y0 = y * cell_h
+        for x in range(cols):
+            ch = row_c[x]
+            if ch == " ":
+                continue
+            r, g, b = (max(0, min(255, int(v))) for v in row_o[x])
+            x0 = x * cell_w
+            blk = BLOCKS.get(ch)
+            if blk:
+                top, bot, a = blk
+                d.rectangle([x0, y0 + top * cell_h, x0 + cell_w + 1, y0 + bot * cell_h],
+                            fill=(r, g, b, int(a * alpha)))
+            else:
+                d.text((x0, y0), ch, font=font, fill=(r, g, b, int(255 * alpha)))
+    return img
+
+
 def draw_grid(theme: str, t: float, cols: int, rows: int, cell_w: float, cell_h: float):
     """One splash frame as an RGBA image of exactly cols*cell_w x rows*cell_h."""
     T = splash.Term(cols, rows, color=True)
