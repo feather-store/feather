@@ -27,12 +27,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu → manylinux x86_64; macos-15-intel → x86_64; macos-14 → arm64.
-        # macos-13 was RETIRED by GitHub on 2025-12-04: jobs requesting that label
-        # queue forever rather than failing, so this workflow never completed and
-        # PyPI has never received a binary wheel — every `pip install feather-db`
-        # compiles C++ on the user's machine and fails outright without a toolchain.
-        os: [ubuntu-latest, macos-15-intel, macos-14]
+        # ubuntu → manylinux x86_64; macos-15-intel → x86_64; macos-15 → arm64.
+        #
+        # PIN THE PAIR TO ONE macOS VERSION, AND CHECK IT IS STILL ALIVE BEFORE A
+        # TAG. This matrix has now been broken twice by a runner label retiring
+        # out from under it, and both times the symptom was silent:
+        #   macos-13, retired 2025-12-04 — the job queued forever
+        #   macos-14, retired 2026-11-02 — the job queues ~5 min, then is
+        #     cancelled with no runner and no steps
+        # A cancelled leg makes build_wheels fail, so `publish` is SKIPPED and the
+        # tag produces no PyPI release at all while the crate and the GitHub
+        # Release may already have gone out. v0.22.0 hit exactly this.
+        # Replacements are announced in actions/runner-images; macos-15-intel is
+        # the last Intel image, so the x86_64 leg ends when it does.
+        os: [ubuntu-latest, macos-15-intel, macos-15]
     steps:
       - uses: actions/checkout@v4
 

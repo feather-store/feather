@@ -23,11 +23,15 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             asset_name: feather-cli-linux-x86_64
-          # macos-13 was retired 2025-12-04; that label now queues forever.
+          # Keep these two labels in step with wheels.yml, and check both are
+          # alive before tagging: macos-13 retired 2025-12-04 and macos-14 on
+          # 2026-11-02. A retired label is cancelled with no runner, which fails
+          # build-cli, which SKIPS the release job — so the tag silently produces
+          # no GitHub Release. That is what v0.22.0 did on its first push.
           - os: macos-15-intel
             target: x86_64-apple-darwin
             asset_name: feather-cli-macos-x86_64
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             asset_name: feather-cli-macos-aarch64
     steps:
