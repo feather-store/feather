@@ -113,9 +113,18 @@ jobs:
         with:
           packages-dir: dist/
           # Trusted Publishing (OIDC) is the better mechanism and needs no stored
-          # secret, but it requires a publisher registered on pypi.org first. Until
-          # that exists, fall back to a project-scoped API token. `password` is
-          # ignored when it is empty, so registering the trusted publisher later
-          # takes over automatically with no change here — at which point delete
-          # the PYPI_API_TOKEN secret.
+          # secret, but it requires a publisher registered on pypi.org first.
+          # Until then this falls back to a project-scoped API token.
+          #
+          # Registering the publisher is NOT enough on its own. gh-action-pypi-publish
+          # treats a non-empty `password` as an explicit opt-out and says so:
+          #   "an explicit password was also set, disabling Trusted Publishing"
+          # — which is what every release through 0.21.0 did. Switching over is
+          # therefore two steps, in this order:
+          #   1. register the publisher on pypi.org: project feather-db ->
+          #      Publishing -> owner=feather-store, repo=feather,
+          #      workflow=wheels.yml, environment=pypi
+          #   2. DELETE the PYPI_API_TOKEN secret, then revoke it on PyPI
+          # Only once the secret is gone does `password` resolve empty and OIDC
+          # take over. Leaving the secret in place keeps publishing on the token.
           password: ${{ secrets.PYPI_API_TOKEN }}
