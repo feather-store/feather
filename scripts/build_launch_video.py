@@ -1,0 +1,202 @@
+"""Build the v0.22 launch video from the two source clips.
+
+Cuts a portrait 1080x1920 edit:
+
+    0:00  intro   the `noel` splash, rendered from feather_db.splash itself
+    0:05  beach   establishing shot, Goa, ambient up
+    0:11  screen  the demo, cropped so the terminal text stays readable
+    0:38  outro   back to the beach, with the install lines
+
+The screen recording is 2996x1882 landscape and the beach clip is portrait, so
+the screen is cropped to its content (x 30..2180) and scaled to the full 1080
+width rather than letterboxed whole — at full-frame fit the terminal text would
+be about 3px tall and unreadable on a phone.
+
+    python3.11 scripts/build_launch_video.py --out ~/Desktop/feather-v0.22-launch.mp4
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+MONO = "/System/Library/Fonts/Menlo.ttc"
+W, H, FPS = 1080, 1920, 30
+BG = "0x0b0d12"
+
+SUN = (255, 196, 97)
+TEXT = (236, 238, 245)
+DIM = (124, 133, 150)
+OK = (122, 226, 178)
+
+# Screen-recording crop: content lives in x 30..2180 of 2996. Everything right
+# of that is empty terminal and a scrollbar.
+CROP = "crop=2150:1882:30:0"
+TERM_W, TERM_H = 1080, 946
+TERM_Y = (H - TERM_H) // 2
+
+SEGMENTS = dict(
+    intro_s=5.5,
+    beach_a=(6.0, 5.0),      # (start, duration)
+    screen=(3.8, 1.2),       # (start, speed-up)
+    beach_b=(28.0, 6.0),
+)
+
+
+def run(cmd: list[str]) -> None:
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.stderr.write(" ".join(cmd[:8]) + " …\n" + r.stderr[-2500:] + "\n")
+        raise SystemExit(f"ffmpeg failed ({r.returncode})")
+
+
+def font(px: int):
+    return ImageFont.truetype(MONO, px, index=0)
+
+
+def centred(d, y, s, f, fill):
+    d.text(((W - d.textlength(s, font=f)) / 2, y), s, font=f, fill=fill)
+
+
+def chrome_overlay(path: Path) -> None:
+    """Header + footer drawn in the same face as the splash, over the terminal."""
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    centred(d, TERM_Y - 190, "F E A T H E R", font(46), SUN)
+    centred(d, TERM_Y - 120, "v0.22   ·   CLI LAUNCH", font(26), TEXT)
+    d.line([(W * 0.22, TERM_Y - 62), (W * 0.78, TERM_Y - 62)], fill=(58, 66, 80, 255), width=2)
+    centred(d, TERM_Y + TERM_H + 70, "pip install feather-db", font(30), OK)
+    centred(d, TERM_Y + TERM_H + 122, "cargo install feather-db-cli", font(30), OK)
+    centred(d, TERM_Y + TERM_H + 196, "embedded · single file · no server", font(22), DIM)
+    img.save(path)
+
+
+def outro_overlay(path: Path) -> None:
+    """A legible card over the beach: a scrim, then the lines."""
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    # The scrim has to be FULLY dark before the text starts, not still ramping
+    # through it: the card sits over the laptop's bright silver bezel and the
+    # keyboard, and a half-transparent scrim left "v0.22 — out now" invisible —
+    # the one line a version launch cannot afford to lose.
+    top, ramp = H - 780, 260
+    for i in range(780):
+        a = int(248 * min(1.0, (i / ramp) ** 1.1))
+        d.line([(0, top + i), (W, top + i)], fill=(11, 13, 18, a))
+    base = H - 470
+    centred(d, base, "F E A T H E R", font(58), SUN)
+    centred(d, base + 92, "the living context engine", font(27), TEXT)
+    centred(d, base + 146, "v0.22  —  out now", font(34), SUN)
+    centred(d, base + 240, "pip install feather-db", font(31), OK)
+    centred(d, base + 292, "cargo install feather-db-cli", font(31), OK)
+    centred(d, base + 372, "github.com/feather-store/feather", font(23), (168, 178, 196))
+    img.save(path)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--beach", default=os.path.expanduser("~/Downloads/IMG_2642.MOV"))
+    ap.add_argument("--screen", default=None, help="defaults to the Desktop screen recording")
+    ap.add_argument("--work", default="/tmp/feather-launch")
+    ap.add_argument("--intro", default=None, help="pre-rendered intro.mp4")
+    ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+
+    screen = a.screen
+    if not screen:
+        hits = sorted(glob.glob(os.path.expanduser(
+            "~/Desktop/Screen Recording 2026-11-29 at 4.46.53*.mov")))
+        if not hits:
+            raise SystemExit("screen recording not found — pass --screen")
+        screen = hits[0]          # the name carries a U+202F before "PM"
+
+    work = Path(a.work)
+    work.mkdir(parents=True, exist_ok=True)
+    out = Path(os.path.expanduser(a.out))
+
+    for p in (a.beach, screen):
+        if not Path(p).exists():
+            raise SystemExit(f"missing input: {p}")
+
+    chrome = work / "chrome.png"
+    outro = work / "outro.png"
+    chrome_overlay(chrome)
+    outro_overlay(outro)
+
+    V = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+         "-preset", "medium", "-r", str(FPS), "-an"]
+
+    # ── beach A: establishing ───────────────────────────────────────────────
+    bs, bd = SEGMENTS["beach_a"]
+    run(["ffmpeg", "-v", "error", "-y", "-ss", str(bs), "-t", str(bd), "-i", a.beach,
+         "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,"
+                f"crop={W}:{H},fade=t=in:st=0:d=0.4,fade=t=out:st={bd-0.4}:d=0.4",
+         *V, str(work / "s2.mp4")])
+
+    # ── screen: the demo, cropped to its content ────────────────────────────
+    ss, speed = SEGMENTS["screen"]
+    sdur = 36.63 - ss
+    out_dur = round(sdur / speed, 2)
+    run(["ffmpeg", "-v", "error", "-y", "-ss", str(ss), "-i", screen, "-i", str(chrome),
+         "-filter_complex",
+         f"color=c={BG}:s={W}x{H}:r={FPS}:d={out_dur}[bg];"
+         f"[0:v]{CROP},scale={TERM_W}:{TERM_H},setpts=(PTS-STARTPTS)/{speed},fps={FPS}[t];"
+         f"[bg][t]overlay=0:{TERM_Y}:shortest=1[a];"
+         f"[a][1:v]overlay=0:0,"
+         f"fade=t=in:st=0:d=0.4,fade=t=out:st={out_dur-0.5}:d=0.5[v]",
+         "-map", "[v]", "-t", str(out_dur), *V, str(work / "s3.mp4")])
+
+    # ── outro: beach + the card ─────────────────────────────────────────────
+    os_, od = SEGMENTS["beach_b"]
+    run(["ffmpeg", "-v", "error", "-y", "-ss", str(os_), "-t", str(od), "-i", a.beach,
+         "-i", str(outro), "-filter_complex",
+         f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}[b];"
+         f"[b][1:v]overlay=0:0,fade=t=in:st=0:d=0.5,fade=t=out:st={od-1.0}:d=1.0[v]",
+         "-map", "[v]", *V, str(work / "s4.mp4")])
+
+    # ── intro ───────────────────────────────────────────────────────────────
+    intro_src = Path(a.intro) if a.intro else work / "intro.mp4"
+    if not intro_src.exists():
+        raise SystemExit(f"no intro at {intro_src} — render it with "
+                         f"scripts/render_splash_video.py and pass --intro")
+    run(["ffmpeg", "-v", "error", "-y", "-i", str(intro_src),
+         "-vf", f"fps={FPS},fade=t=out:st={SEGMENTS['intro_s']-0.5}:d=0.5", *V,
+         str(work / "s1.mp4")])
+
+    # ── concat, then lay the beach ambient under the whole thing ────────────
+    lst = work / "concat.txt"
+    lst.write_text("".join(f"file '{work / f}'\n" for f in
+                           ("s1.mp4", "s2.mp4", "s3.mp4", "s4.mp4")))
+    run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
+         "-c", "copy", str(work / "silent.mp4")])
+
+    total = float(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+         str(work / "silent.mp4")], capture_output=True, text=True).stdout.strip())
+
+    # The clip's own ambient sits near -40 dBFS, so it needs real gain. It is
+    # 37.6s against a longer cut, hence the loop.
+    run(["ffmpeg", "-v", "error", "-y", "-i", str(work / "silent.mp4"),
+         "-stream_loop", "-1", "-i", a.beach,
+         "-filter_complex",
+         f"[1:a]volume=20dB,alimiter=limit=0.9,afade=t=in:st=0:d=1.2,"
+         f"afade=t=out:st={total-1.5:.2f}:d=1.5,atrim=0:{total:.2f},asetpts=N/SR/TB[aud]",
+         "-map", "0:v", "-map", "[aud]", "-c:v", "copy",
+         "-c:a", "aac", "-b:a", "192k", "-shortest", str(out)])
+
+    print(f"\n  {out}   {total:.1f}s   {W}x{H} @ {FPS}fps")
+    for f in ("s1.mp4", "s2.mp4", "s3.mp4", "s4.mp4"):
+        d = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                            "-of", "csv=p=0", str(work / f)], capture_output=True,
+                           text=True).stdout.strip()
+        print(f"    {f:10} {float(d):6.2f}s")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
