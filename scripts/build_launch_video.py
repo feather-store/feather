@@ -27,6 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import render_splash_video as RSV          # noqa: E402
+import make_launch_music as MUSIC          # noqa: E402
 from feather_db import splash              # noqa: E402
 
 MONO = "/System/Library/Fonts/Menlo.ttc"
@@ -179,6 +180,12 @@ def main() -> int:
     ap.add_argument("--beach", default=os.path.expanduser("~/Downloads/IMG_2642.MOV"))
     ap.add_argument("--screen", default=None, help="defaults to the Desktop screen recording")
     ap.add_argument("--work", default="/tmp/feather-launch")
+    ap.add_argument("--music", default=None,
+                    help="an audio file to use as the bed; default is the "
+                         "original cue from scripts/make_launch_music.py")
+    ap.add_argument("--ambient-db", type=float, default=13.0,
+                    help="gain on the clip's own beach ambient under the music; "
+                         "its raw level is about -40 dBFS. 0 to drop it")
     ap.add_argument("--intro", default=None, help="pre-rendered intro.mp4")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -256,13 +263,38 @@ def main() -> int:
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
          str(work / "silent.mp4")], capture_output=True, text=True).stdout.strip())
 
-    # The clip's own ambient sits near -40 dBFS, so it needs real gain. It is
-    # 37.6s against a longer cut, hence the loop.
+    # ── music bed, plus a whisper of the location's own sound ──────────────
+    # The cue is written rather than licensed: no rights holder, so the post
+    # cannot be claimed or muted, and it is generated at the exact length of
+    # the cut instead of being faded out of a three-minute track.
+    if a.music:
+        bed = Path(os.path.expanduser(a.music))
+        if not bed.exists():
+            raise SystemExit(f"music file not found: {bed}")
+    else:
+        bed = work / "bed.wav"
+        print("  composing the music bed …")
+        import wave as _w
+        st = MUSIC.build(total)
+        pcm = (st.clip(-1, 1) * 32767).astype("<i2")
+        with _w.open(str(bed), "wb") as f:
+            f.setnchannels(2); f.setsampwidth(2); f.setframerate(MUSIC.SR)
+            f.writeframes(pcm.tobytes())
+
+    # The clip's own ambient is near -40 dBFS and 37.6s against a longer cut,
+    # so it is lifted and looped. It sits well under the music: it is texture,
+    # not the bed — that was the previous version's mistake.
+    amb = (f"[2:a]volume={a.ambient_db}dB,atrim=0:{total:.2f},asetpts=N/SR/TB,"
+           f"afade=t=in:st=0:d=1.2,afade=t=out:st={total-1.5:.2f}:d=1.5[amb];"
+           if a.ambient_db > 0 else "")
+    mixin = "[m][amb]amix=inputs=2:normalize=0:weights=1 0.5[x];" if amb else "[m]anull[x];"
     run(["ffmpeg", "-v", "error", "-y", "-i", str(work / "silent.mp4"),
-         "-stream_loop", "-1", "-i", a.beach,
+         "-i", str(bed), "-stream_loop", "-1", "-i", a.beach,
          "-filter_complex",
-         f"[1:a]volume=20dB,alimiter=limit=0.9,afade=t=in:st=0:d=1.2,"
-         f"afade=t=out:st={total-1.5:.2f}:d=1.5,atrim=0:{total:.2f},asetpts=N/SR/TB[aud]",
+         f"[1:a]aformat=sample_rates=48000:channel_layouts=stereo,"
+         f"atrim=0:{total:.2f},asetpts=N/SR/TB[m];"
+         + amb + mixin +
+         "[x]alimiter=limit=0.95[aud]",
          "-map", "0:v", "-map", "[aud]", "-c:v", "copy",
          "-c:a", "aac", "-b:a", "192k", "-shortest", str(out)])
 
