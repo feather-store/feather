@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.22.0] - 2026-11-29
 
-### `feather-up` — the splash the CLI opens with
+### The splash both CLIs open with — `feather-up` and `feather up`
 
 - **`pip install feather-db && feather-up`** animates the wordmark and a
   beach scene in the terminal, then leaves the final frame. Pure stdlib:
@@ -28,6 +28,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other depending on install order.
 - `feather_db.splash.frame(theme, t, cols, rows, color=False)` renders one
   frame as a string, for screenshots and for `tests/test_splash.py`.
+- **The Rust CLI draws it too** (`feather-cli/src/splash.rs`, `feather up`), so
+  `cargo install feather-db-cli` and `pip install feather-db` open on the same
+  picture rather than only the Python one having it. It is a port, not a
+  binding: pure `std`, no colour crate and no terminal crate, sharing the
+  Python's Lehmer particle seed so snow and stars fall in the same places.
+  `cargo test` checks grid bounds at ten times across four themes. The two are
+  NOT required to agree bit-for-bit — unlike `heat.h` and `pocket.py`, nothing
+  compares their output.
+- **Bare `feather` now prints a still frame and the command list** instead of a
+  clap usage error and exit 2. Piped or redirected, both CLIs print one plain
+  frame rather than animating, and both honour `NO_COLOR`.
+- MSRV for the crate is now **1.70** (`std::io::IsTerminal`, `std::sync::OnceLock`).
+- The Python script is **`feather-up`, not `feather`**: the Rust CLI already
+  installs a `feather` binary, and a second console script of that name would
+  let `pip install feather-db` and `cargo install feather-db-cli` overwrite
+  each other depending on install order.
+
+### Documentation: the CLI reference described commands that never existed
+
+- **Every `feather` example published since v0.5 was wrong.** The README, the
+  crates.io page and `CLAUDE.md` §6 all showed `feather add --db my.feather
+  --id 1 --vec "0.1,0.2,0.3"` and a `feather save` subcommand. The real CLI
+  takes `<DB>` and `<ID>` positionally, reads vectors from `.npy` files with
+  `-n/--npy`, has never had a `--vec` flag, and has no `save` subcommand —
+  `add` and `link` save before they exit. Corrected in all three, and
+  `new`, `erase` and `up` are documented for the first time.
+- **The crate's `documentation` link 404'd**: it pointed at `/blob/main/`, and
+  the default branch is `master`. Now the crate README, which is also rewritten
+  — erasure's receipt and its two limits, the single-writer lock and why a
+  shared lock was wrong, and an explicit list of what is still Python-only.
+  It also claimed format v9; the crate has shipped v10 since 0.16.
+- Every subcommand and flag now carries a doc comment, so `feather --help` and
+  `feather <command> --help` are a real reference rather than bare names.
+- Crate metadata: `rust-version`, an `exclude` list, and `LICENSE` vendored
+  into `feather-cli/` so the published package carries its own licence file.
+- **The splash's own stat line was wrong**: it read "1,334 tests green" where
+  the suite reports 1,301 passed (41 skipped). Corrected before it went into a
+  screenshot.
+- `feather-serve` and `feather-agent` are the same server **as of 0.22**; the
+  README now says so explicitly, because on 0.21 and earlier `feather-serve`
+  ran the `mcp_server.py` that raises on import against MCP SDK 2.0.
 
 ### Scored search for vectors of any length; honest percentiles
 

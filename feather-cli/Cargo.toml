@@ -7,10 +7,13 @@ description = "Command-line interface for Feather — embedded vector database +
 license = "MIT"
 repository = "https://github.com/feather-store/feather"
 homepage = "https://www.getfeather.store/"
-documentation = "https://github.com/feather-store/feather/blob/main/README.md"
+documentation = "https://github.com/feather-store/feather/blob/master/feather-cli/README.md"
 readme = "README.md"
+# `feather up` uses std::io::IsTerminal and std::sync::OnceLock (both 1.70).
+rust-version = "1.70"
 keywords = ["vector", "database", "similarity", "cli", "hnsw"]
 categories = ["command-line-utilities", "database"]
+exclude = ["/target", "*.feather", "*.feather.lock"]
 
 [[bin]]
 name = "feather"

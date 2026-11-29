@@ -220,13 +220,20 @@ See [docs/quickstart.md](docs/quickstart.md) for a self-hosted setup walkthrough
 ```bash
 pip install feather-db            # core
 pip install "feather-db[all]"     # + langchain, llamaindex, mcp extras
+
+feather-up                        # see it work: the splash, animated
 ```
 
 CLI (Rust):
 
 ```bash
-cargo install feather-db-cli
+cargo install feather-db-cli      # installs a binary called `feather`
+feather                           # the splash, and the command list
+feather up --theme noel
 ```
+
+Binary wheels are published for cp39–cp314 on manylinux x86_64, macOS x86_64
+and macOS arm64, so `pip install feather-db` needs no C++ compiler.
 
 Docker (official multi-arch image — amd64 + arm64):
 
@@ -251,6 +258,29 @@ git clone https://github.com/feather-store/feather
 cd feather
 python setup.py build_ext --inplace
 ```
+
+### `feather-up` — the splash
+
+Both packages open on the same picture: the wordmark over the Goa surf, four
+themes, about seven seconds.
+
+```bash
+feather-up                      # tide — the default
+feather-up --theme noel         # fairy-lit palms and snow over live surf
+feather-up --theme sundown      # the sun sets across the loop
+feather-up --theme horizon      # almost nothing moves
+feather-up --static             # one frame, for a screenshot
+feather-up --seconds 40         # a long take to film
+```
+
+The Rust CLI spells it `feather up` (and bare `feather` prints one still frame
+plus the command list). Both need no database.
+
+24-bit colour where the terminal advertises it (`COLORTERM=truecolor`), a
+256-colour cube otherwise, and [`NO_COLOR`](https://no-color.org/) is honoured.
+Piped or redirected it prints **one plain frame** rather than animating, so
+`feather-up > shot.txt` and `feather-up | less` stay readable. Draw width
+follows `$COLUMNS`, clamped to 72–110.
 
 ---
 
@@ -423,7 +453,11 @@ Claude gets agent memory, not database verbs: the tools `remember`, `recall`,
 current working set). `--scope org.brand.agent` separates agents sharing one
 file. To serve a Cloud API namespace instead of a local file, use
 `--api-url http://HOST:8000 --namespace NAME` (it is created if absent).
-`feather-serve` and `feather-agent` are the same server.
+`feather-serve` and `feather-agent` are the same server **as of 0.22**. In
+0.21 and earlier `feather-serve` ran `mcp_server.py`, which raises on import
+against MCP SDK 2.0 (`Server.list_tools` was removed); on those versions use
+`feather-agent`, and pass the database with `--db PATH` — it is a flag, not a
+positional argument.
 
 ---
 
@@ -668,11 +702,32 @@ data = export_graph(db, namespace_filter="nike")      # Python dict for D3/Cytos
 ## Rust CLI
 
 ```bash
-feather add    --db my.feather --id 1 --vec "0.1,0.2,0.3" --modality text
-feather search --db my.feather --vec "0.1,0.2,0.3" --k 5
-feather link   --db my.feather --from 1 --to 2
-feather save   --db my.feather
+cargo install feather-db-cli      # installs a binary called `feather`
+feather                           # the splash, and the command list
 ```
+
+`<DB>` and `<ID>` are positional, and vectors are read from `.npy` files, so
+embeddings already on disk go in with no conversion step:
+
+```bash
+python -c "import numpy as np; np.save('q.npy', np.random.rand(128).astype('float32'))"
+
+feather new    notes.feather --dim 128
+feather add    notes.feather 1 -n q.npy --content "user prefers dark mode" --source user
+feather search notes.feather -n q.npy --k 5          # Score is L2 — smaller is closer
+feather link   notes.feather 1 2
+feather erase  notes.feather --entity user_842 --dry-run
+feather up     --theme noel                          # the splash, animated
+```
+
+There is no `save` subcommand: `add` and `link` save before they exit. Full
+flags with `feather <command> --help`, and the details — erasure's receipt,
+the single-writer lock, what is still Python-only — in
+[`feather-cli/README.md`](./feather-cli/README.md).
+
+The CLI covers the core vector and graph operations plus `erase`. Namespaces,
+attribute filters, hybrid search, `context_chain`, time travel, write batches
+and the whole agent-memory layer are Python-only for now.
 
 ---
 

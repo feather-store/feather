@@ -60,7 +60,7 @@ BOOT = [
     ("format", "v10 append-only · time travel"),
     ("safety", "origin tiers · datamarked recall"),
 ]
-STATS = "1,334 tests green   ·   0.42 MB per save   ·   10 readers, one copy"
+STATS = "1,301 tests green   ·   0.42 MB per save   ·   10 readers, one copy"
 
 RESET = "\x1b[0m"
 _TRUE = os.environ.get("COLORTERM", "") in ("truecolor", "24bit")
