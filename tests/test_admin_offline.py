@@ -52,3 +52,35 @@ def test_a_remote_stylesheet_may_not_block_first_paint():
             assert 'media="print"' in tag or "onload=" in tag, (
                 f"render-blocking remote stylesheet: {tag}"
             )
+
+
+# ── the dev-mode console unlock ─────────────────────────────────────────────
+# Under FEATHER_DEV_MODE with no key the server does not check X-API-Key, but
+# the SPA still gates on one being in localStorage — so a local box asked for a
+# token it would then ignore, which is a dead end for anyone demoing it.
+
+def _client(monkeypatch, dev: bool, key: str = ""):
+    import importlib, sys
+    monkeypatch.setenv("FEATHER_DEV_MODE", "1" if dev else "")
+    monkeypatch.setenv("FEATHER_API_KEY", key)
+    monkeypatch.setenv("FEATHER_DATA_DIR", "/tmp/feather-admin-test")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "feather-api"))
+    import app.main as m
+    importlib.reload(m)
+    from fastapi.testclient import TestClient
+    return TestClient(m.app)
+
+
+def test_dev_mode_seeds_the_key_the_console_gates_on(monkeypatch):
+    pytest.importorskip("fastapi.testclient")
+    with _client(monkeypatch, dev=True) as c:
+        body = c.get("/admin/").text
+    assert "feather_admin_key" in body and "dev-mode" in body
+
+
+def test_a_configured_key_is_never_unlocked(monkeypatch):
+    """The whole point: this must not weaken a server that HAS authentication."""
+    pytest.importorskip("fastapi.testclient")
+    with _client(monkeypatch, dev=False, key="a-real-key") as c:
+        body = c.get("/admin/").text
+    assert "dev-mode" not in body

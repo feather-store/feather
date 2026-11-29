@@ -40,11 +40,15 @@ CROP = "crop=2150:1882:30:0"
 TERM_W, TERM_H = 1080, 946
 TERM_Y = (H - TERM_H) // 2
 
+# intro lands the wordmark, the beach shows where it was built, then the screen
+# recording runs to the end and finishes the film. The phone footage is used as
+# shot — it is already 1080x1920 after its rotation metadata, so the "crop" is
+# a no-op and nothing is reframed.
 SEGMENTS = dict(
-    intro_s=5.5,
-    beach_a=(6.0, 5.0),      # (start, duration)
-    screen=(3.8, 1.2),       # (start, speed-up)
-    beach_b=(28.0, 6.0),
+    intro_s=3.2,
+    beach_a=(6.0, 4.0),      # (start, duration)
+    screen=(3.8, 1.15),      # (start, speed-up)
+    outro_s=3.5,             # end card over the last beach frame
 )
 
 
@@ -151,12 +155,12 @@ def main() -> int:
          f"fade=t=in:st=0:d=0.4,fade=t=out:st={out_dur-0.5}:d=0.5[v]",
          "-map", "[v]", "-t", str(out_dur), *V, str(work / "s3.mp4")])
 
-    # ── outro: beach + the card ─────────────────────────────────────────────
-    os_, od = SEGMENTS["beach_b"]
-    run(["ffmpeg", "-v", "error", "-y", "-ss", str(os_), "-t", str(od), "-i", a.beach,
+    # ── outro: a short card, so the film still ends on a call to action ─────
+    od = SEGMENTS["outro_s"]
+    run(["ffmpeg", "-v", "error", "-y", "-ss", "33.0", "-t", str(od), "-i", a.beach,
          "-i", str(outro), "-filter_complex",
          f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}[b];"
-         f"[b][1:v]overlay=0:0,fade=t=in:st=0:d=0.5,fade=t=out:st={od-1.0}:d=1.0[v]",
+         f"[b][1:v]overlay=0:0,fade=t=in:st=0:d=0.4,fade=t=out:st={od-0.8}:d=0.8[v]",
          "-map", "[v]", *V, str(work / "s4.mp4")])
 
     # ── intro ───────────────────────────────────────────────────────────────

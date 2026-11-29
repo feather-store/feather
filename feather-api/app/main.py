@@ -445,20 +445,40 @@ def _write_route(fn):
 # left users stuck on stale state after a deploy).
 # /dashboard redirects to /admin so old links keep working.
 # ─────────────────────────────────────────────
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 _STATIC_DIR = pathlib.Path(__file__).parent.parent / "static" / "admin"
 _INDEX_HTML = _STATIC_DIR / "index.html"
+
+# Under FEATHER_DEV_MODE with no FEATHER_API_KEY the server does not check the
+# key at all (see verify_api_key), but the console still gates on one being
+# present in localStorage, so a local dev box asked for a token it would then
+# ignore. Seed it. This only ever runs on the configuration that has already
+# disabled authentication and logged a warning about it — it grants nothing
+# that was not already open, and the branch cannot be reached once
+# FEATHER_API_KEY is set.
+_DEV_UNLOCK = (
+    "<script>/* FEATHER_DEV_MODE: auth is off server-side; seed the key the "
+    "console gates on so it boots straight in. */"
+    "try{localStorage.setItem('feather_admin_key','dev-mode');}catch(e){}</script>"
+)
+
 
 @app.get("/admin", include_in_schema=False)
 @app.get("/admin/", include_in_schema=False)
 def _admin_index():
     if not _INDEX_HTML.is_file():
         raise HTTPException(404, "admin SPA not deployed")
+    headers = {"Cache-Control": "no-cache, no-store, must-revalidate"}
+    if DEV_MODE and not API_KEY:
+        html = _INDEX_HTML.read_text(encoding="utf-8")
+        if "<head>" in html:
+            html = html.replace("<head>", "<head>" + _DEV_UNLOCK, 1)
+            return HTMLResponse(html, headers=headers)
     return FileResponse(
         str(_INDEX_HTML),
         media_type="text/html",
-        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        headers=headers,
     )
 
 if _STATIC_DIR.is_dir():
